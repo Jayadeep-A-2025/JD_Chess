@@ -33,7 +33,12 @@ from app.ui.home_screen import HomeScreen
 from app.ui.learn_screen import LearnScreen
 from app.ui.save_slots_dialog import SaveSlotsDialog
 from app.ui.setup_screen import SetupScreen
-from app.ui.styles import app_global_theme
+from app.ui.styles import (
+    app_global_theme,
+    apply_theme_to_widget_tree,
+    set_theme,
+)
+from app.version import __version__
 
 
 class ComputerWorker(QThread):
@@ -78,7 +83,7 @@ class MainWindow(QMainWindow):
         history_manager: HistoryManager | None = None,
     ):
         super().__init__()
-        self.setWindowTitle("JD Chess")
+        self.setWindowTitle(f"JD Chess v{__version__}")
         self.resize(1060, 750)
         self.setMinimumSize(320, 480)
         self.setStyleSheet(app_global_theme())
@@ -136,6 +141,7 @@ class MainWindow(QMainWindow):
         self.home_screen.learn_chess_clicked.connect(self.navigate_to_learn)
         self.home_screen.history_clicked.connect(self.navigate_to_history)
         self.home_screen.username_changed.connect(self._on_username_changed)
+        self.home_screen.theme_changed.connect(self.apply_theme)
         self.stack.addWidget(self.home_screen)
 
         # 2. Window 2: Game Setup & Configuration
@@ -151,6 +157,7 @@ class MainWindow(QMainWindow):
         self.setup_screen.mode_combo.currentTextChanged.connect(self.change_mode)
         self.setup_screen.color_combo.currentTextChanged.connect(self.change_color)
         self.setup_screen.difficulty_combo.currentTextChanged.connect(self.update_game_info)
+        self.setup_screen.theme_changed.connect(self.apply_theme)
         self.stack.addWidget(self.setup_screen)
 
         # 3. Window 3: Chess Board Game Screen
@@ -160,6 +167,8 @@ class MainWindow(QMainWindow):
         self.game_screen.restart_game_clicked.connect(self.navigate_to_setup)
         self.game_screen.main_menu_clicked.connect(self.navigate_to_home)
         self.game_screen.analyze_game_clicked.connect(self.open_analysis_dialog)
+        self.game_screen.hint_requested.connect(self.suggest_move)
+        self.game_screen.quick_restart_clicked.connect(self.start_new_game)
         self.stack.addWidget(self.game_screen)
 
         # 4. Interactive Learning Screen (Learn Chess with companion CM)
@@ -190,7 +199,9 @@ class MainWindow(QMainWindow):
         self.new_game_button = self.game_screen.new_game_button
         self.engine_badge = self.home_screen.engine_badge
 
-        self.setStyleSheet("QMainWindow { background-color: #F8FAFC; }")
+        # Apply persisted theme across all screens
+        saved_theme = self.profile_manager.get_theme()
+        self.apply_theme(saved_theme, persist=False)
 
         # Initial screen navigation
         if start_screen == "game":
@@ -244,6 +255,69 @@ class MainWindow(QMainWindow):
         """Switch to History & Player Rating Screen."""
         self.history_screen.refresh()
         self.stack.setCurrentWidget(self.history_screen)
+
+    def apply_theme(self, theme_name: str, persist: bool = True) -> None:
+        """Apply theme globally across the application and persist preference."""
+        resolved = set_theme(theme_name)
+        if persist:
+            self.profile_manager.set_theme(resolved)
+        self.setStyleSheet(app_global_theme(resolved))
+        self.home_screen.apply_theme(resolved)
+        self.setup_screen.apply_theme(resolved)
+        self.game_screen.apply_theme(resolved)
+        self.history_screen.apply_theme(resolved)
+        if hasattr(self.learn_screen, "apply_theme"):
+            self.learn_screen.apply_theme(resolved)
+        else:
+            apply_theme_to_widget_tree(self.learn_screen, resolved)
+
+    def suggest_move(self) -> str | None:
+        """Suggest a helpful move for the current player using engine or heuristic evaluation."""
+        board = self.game.board
+        if board.is_game_over():
+            self.game_screen.set_hint_message("Game is already over.")
+            return None
+        if self.is_computer_mode() and not self.is_human_turn():
+            self.game_screen.set_hint_message("Wait for the computer to finish its move.")
+            return None
+
+        best_uci: str | None = None
+        if self.engine is not None and not self.is_computer_thinking_or_pending():
+            try:
+                best_uci = self.engine.get_best_move(board.copy(), difficulty="Medium")
+            except Exception:
+                best_uci = None
+
+        if not best_uci:
+            # Fast heuristic fallback (no external binary required)
+            from app.services.analysis_service import _heuristic_eval_white
+
+            legal_moves = list(board.legal_moves)
+            if not legal_moves:
+                return None
+            is_white = board.turn == chess.WHITE
+            best_score = -10**9 if is_white else 10**9
+            best_move = legal_moves[0]
+            for mv in legal_moves:
+                board.push(mv)
+                score = _heuristic_eval_white(board)
+                board.pop()
+                if (is_white and score > best_score) or (not is_white and score < best_score):
+                    best_score = score
+                    best_move = mv
+            best_uci = best_move.uci()
+
+        try:
+            mv = chess.Move.from_uci(best_uci)
+            san = board.san(mv)
+            from_sq = chess.square_name(mv.from_square)
+            to_sq = chess.square_name(mv.to_square)
+            msg = f"💡 Suggested move: {san} ({from_sq} → {to_sq})"
+        except Exception:
+            msg = f"💡 Suggested move: {best_uci}"
+
+        self.game_screen.set_hint_message(msg)
+        return best_uci
 
     def _on_username_changed(self, new_name: str) -> None:
         if hasattr(self, "learn_screen"):
@@ -525,6 +599,9 @@ class MainWindow(QMainWindow):
         self.cancel_pending_computer_move()
         self._game_over_processed = False
         self.game.new_game()
+        self.game_screen.set_hint_message("")
+        self.game_screen.set_last_computer_move("")
+        self.game_screen.set_thinking_indicator(False)
         self.board_widget.clear_selection()
         self.board_widget.set_orientation(self.player_color)
         self.board_widget.refresh()
@@ -561,6 +638,8 @@ class MainWindow(QMainWindow):
         difficulty = self.setup_screen.difficulty_combo.currentText()
 
         self.status_label.setText("Computer is thinking...")
+        self.game_screen.set_thinking_indicator(True, f"● Computer ({difficulty}) is thinking...")
+        self.game_screen.set_hint_message("")
 
         self._computer_worker = ComputerWorker(
             self.engine, board_copy, difficulty, req_id, parent=self
@@ -614,7 +693,9 @@ class MainWindow(QMainWindow):
         if delay <= 0:
             self._on_computer_delay_timeout()
         else:
+            difficulty = self.setup_screen.difficulty_combo.currentText()
             self.status_label.setText("Computer is thinking...")
+            self.game_screen.set_thinking_indicator(True, f"● Computer ({difficulty}) is thinking...")
             self._computer_delay_timer.start(delay)
 
     def _on_computer_delay_timeout(self) -> None:
@@ -635,7 +716,13 @@ class MainWindow(QMainWindow):
         try:
             move = chess.Move.from_uci(uci_move)
             if move in self.game.board.legal_moves:
+                san = self.game.board.san(move)
                 self.game.make_move(uci_move)
+                from_sq = chess.square_name(move.from_square)
+                to_sq = chess.square_name(move.to_square)
+                self.game_screen.set_last_computer_move(
+                    f"Last computer move: {san} ({from_sq} → {to_sq})"
+                )
         except Exception as exc:
             QMessageBox.warning(
                 self,
@@ -643,6 +730,7 @@ class MainWindow(QMainWindow):
                 f"Computer move was invalid:\n{exc}",
             )
 
+        self.game_screen.set_thinking_indicator(False)
         self.board_widget.clear_selection()
         self.update_game_info()
 
@@ -683,6 +771,9 @@ class MainWindow(QMainWindow):
         turn_symbol = "⚪" if status.turn == "White" else "⚫"
         self.turn_label.setText(f"{turn_symbol} {status.turn} to move")
         self.status_label.setText(message)
+        self.game_screen.set_thinking_indicator(
+            self.is_computer_mode() and not self.is_human_turn() and not status.is_game_over
+        )
 
         history = self.game.get_move_history()
         if not history:
@@ -823,6 +914,8 @@ class MainWindow(QMainWindow):
         elif self.game.board.move_stack:
             self.game.undo_move()
 
+        self.game_screen.set_hint_message("")
+        self.game_screen.set_last_computer_move("")
         self.board_widget.clear_selection()
         self.update_game_info()
 

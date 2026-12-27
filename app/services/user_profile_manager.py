@@ -31,6 +31,7 @@ class UserProfile:
     topic_mistakes: dict[str, int] = field(default_factory=dict)
     lesson_history: dict[str, dict[str, Any]] = field(default_factory=dict)
     unlocked_level: int = 1
+    theme: str = "Warm Beige & Walnut"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -50,6 +51,7 @@ class UserProfile:
             topic_mistakes=dict(self.topic_mistakes),
             lesson_history={k: dict(v) for k, v in self.lesson_history.items()},
             unlocked_level=self.unlocked_level,
+            theme=self.theme,
         )
 
     @classmethod
@@ -67,6 +69,7 @@ class UserProfile:
             topic_mistakes=dict(data.get("topic_mistakes", {})),
             lesson_history=dict(data.get("lesson_history", {})),
             unlocked_level=int(data.get("unlocked_level", 1)),
+            theme=str(data.get("theme", "Warm Beige & Walnut")).strip() or "Warm Beige & Walnut",
         )
 
 
@@ -211,6 +214,18 @@ class UserProfileManager:
         prof = self.get_profile()
         prof.sound_enabled = bool(enabled)
         self.save_profile(prof)
+
+    def get_theme(self) -> str:
+        """Return the persisted UI theme name."""
+        return self.get_profile().theme
+
+    def set_theme(self, theme_name: str) -> str:
+        """Persist the selected UI theme name."""
+        clean = str(theme_name).strip() or "Warm Beige & Walnut"
+        prof = self.get_profile()
+        prof.theme = clean
+        self.save_profile(prof)
+        return clean
 
     # -------------------------------------------------------------------------
     # Learning Academy Metrics & Smart Progress Tracking

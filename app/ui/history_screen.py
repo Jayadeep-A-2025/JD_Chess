@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.history_manager import HistoryManager, MatchRecord
-from app.ui.styles import SECONDARY_BTN, combo_style
+from app.ui.styles import SECONDARY_BTN, apply_theme_to_widget_tree, combo_style
 
 
 class HistoryScreen(QWidget):
@@ -141,6 +141,10 @@ class HistoryScreen(QWidget):
                 self._inner_layout.addWidget(self._build_match_card(record))
 
         self._inner_layout.addStretch(1)
+        apply_theme_to_widget_tree(self)
+
+    def apply_theme(self, theme_name: str) -> None:
+        apply_theme_to_widget_tree(self, theme_name)
 
     def _build_filter_bar(self) -> QFrame:
         """Bar with modern styled dropdowns to filter matches across modes and outcomes."""

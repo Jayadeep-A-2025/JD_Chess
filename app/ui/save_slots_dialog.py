@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.save_manager import SaveManager, SaveSlot
-from app.ui.styles import DANGER_BTN, PRIMARY_BTN, SECONDARY_BTN
+from app.ui.styles import DANGER_BTN, PRIMARY_BTN, SECONDARY_BTN, apply_theme_to_widget_tree
 
 
 class SaveSlotsDialog(QDialog):
@@ -111,6 +111,7 @@ class SaveSlotsDialog(QDialog):
         layout.addLayout(footer_layout)
 
         self.refresh_slots()
+        apply_theme_to_widget_tree(self)
 
     def refresh_slots(self) -> None:
         """Clear and rebuild the 3 slot cards."""

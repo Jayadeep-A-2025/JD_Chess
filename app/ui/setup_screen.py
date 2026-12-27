@@ -22,7 +22,21 @@ from PySide6.QtWidgets import (
     QStyleFactory,
 )
 
-from app.ui.styles import PRIMARY_BTN, SECONDARY_BTN, checkbox_style, combo_style
+from app.ui.styles import (
+    PRIMARY_BTN,
+    SECONDARY_BTN,
+    apply_theme_to_widget_tree,
+    checkbox_style,
+    combo_style,
+    get_theme_names,
+)
+
+DIFFICULTY_DESCRIPTIONS: dict[str, str] = {
+    "Novice": "Novice (0.05s • Skill 0): Very gentle pace, ideal for learning the board and piece moves.",
+    "Easy": "Easy (0.15s • Skill 3): Approachable beginner opponent that occasionally leaves openings.",
+    "Medium": "Medium (0.50s • Skill 8): Balanced club-level challenge with solid tactical play.",
+    "Hard": "Hard (1.20s • Skill 20): Full-strength computer opponent for serious calculation practice.",
+}
 
 
 class SetupScreen(QWidget):
@@ -30,6 +44,7 @@ class SetupScreen(QWidget):
 
     start_game_clicked = Signal()
     back_to_menu_clicked = Signal()
+    theme_changed = Signal(str)
 
     LOCAL_MODE = "Local 2-player"
     COMPUTER_MODE = "Play vs Computer"
@@ -135,6 +150,7 @@ class SetupScreen(QWidget):
         self.difficulty_combo.addItems(["Novice", "Easy", "Medium", "Hard"])
         self.difficulty_combo.setCurrentText("Novice")
         self.difficulty_combo.setStyleSheet(style_sheet)
+        self.difficulty_combo.currentTextChanged.connect(self._update_controls)
 
         self.difficulty_hint = QLabel("(Select 'Play vs Computer' to activate difficulty)")
         self.difficulty_hint.setWordWrap(True)
@@ -154,6 +170,18 @@ class SetupScreen(QWidget):
         self.hints_checkbox.setObjectName("hintsCheckbox")
         self.hints_checkbox.setChecked(True)
         self.hints_checkbox.setStyleSheet(cb_style)
+
+        # 5. Theme Selector
+        self.theme_label = QLabel("Appearance Theme")
+        self.theme_label.setStyleSheet("font-size: 12px; font-weight: 600; color: #241B16;")
+
+        self.theme_combo = QComboBox()
+        self.theme_combo.setStyle(QStyleFactory.create("Fusion"))
+        self.theme_combo.setObjectName("themeCombo")
+        self.theme_combo.setMinimumHeight(40)
+        self.theme_combo.addItems(get_theme_names())
+        self.theme_combo.setStyleSheet(style_sheet)
+        self.theme_combo.currentTextChanged.connect(self.theme_changed.emit)
 
         # Form grid layout for responsive 2-column or 1-column adaptation
         self.form_grid = QGridLayout()
@@ -202,6 +230,8 @@ class SetupScreen(QWidget):
             self.form_grid.addWidget(self.pref_label, 7, 0)
             self.form_grid.addWidget(self.sound_checkbox, 8, 0)
             self.form_grid.addWidget(self.hints_checkbox, 9, 0)
+            self.form_grid.addWidget(self.theme_label, 10, 0)
+            self.form_grid.addWidget(self.theme_combo, 11, 0)
         else:
             # Row 0: Mode & Color labels
             self.form_grid.addWidget(self.mode_label, 0, 0)
@@ -212,8 +242,9 @@ class SetupScreen(QWidget):
             # Row 2: Difficulty label & hint
             self.form_grid.addWidget(self.difficulty_label, 2, 0)
             self.form_grid.addWidget(self.difficulty_hint, 2, 1)
-            # Row 3: Difficulty combo
+            # Row 3: Difficulty combo & Theme combo
             self.form_grid.addWidget(self.difficulty_combo, 3, 0)
+            self.form_grid.addWidget(self.theme_combo, 3, 1)
             # Row 4: Preferences checkboxes side-by-side
             self.form_grid.addWidget(self.sound_checkbox, 4, 0)
             self.form_grid.addWidget(self.hints_checkbox, 4, 1)
@@ -226,19 +257,31 @@ class SetupScreen(QWidget):
         if should_be_narrow != self._is_narrow_form:
             self._build_form_layout(is_narrow=should_be_narrow)
 
+    def apply_theme(self, theme_name: str) -> None:
+        if hasattr(self, "theme_combo") and self.theme_combo.currentText() != theme_name:
+            self.theme_combo.blockSignals(True)
+            self.theme_combo.setCurrentText(theme_name)
+            self.theme_combo.blockSignals(False)
+        apply_theme_to_widget_tree(self, theme_name)
+        self._update_controls()
+
     def _on_mode_changed(self, _) -> None:
         self._update_controls()
 
-    def _update_controls(self) -> None:
+    def _update_controls(self, *_) -> None:
         is_comp = self.mode_combo.currentText() == self.COMPUTER_MODE
         self.difficulty_combo.setEnabled(is_comp)
         if is_comp:
+            diff = self.difficulty_combo.currentText()
             self.color_label.setText("Play As (Your Side)")
+            self.difficulty_hint.setText(
+                DIFFICULTY_DESCRIPTIONS.get(
+                    diff,
+                    "Skill: Easy (Skill 3) • Medium (Skill 8) • Hard (Skill 20)",
+                )
+            )
             self.difficulty_label.setStyleSheet(
                 "font-size: 13px; font-weight: 600; color: #241B16;"
-            )
-            self.difficulty_hint.setText(
-                "Skill: Easy (Skill 1) • Medium (Skill 8) • Hard (Skill 20)"
             )
             self.difficulty_hint.setStyleSheet(
                 "font-size: 11px; color: #8A6642; font-weight: 500;"
@@ -254,3 +297,5 @@ class SetupScreen(QWidget):
             self.difficulty_hint.setStyleSheet(
                 "font-size: 11px; color: #B0A597;"
             )
+        apply_theme_to_widget_tree(self.difficulty_label)
+        apply_theme_to_widget_tree(self.difficulty_hint)

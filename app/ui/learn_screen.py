@@ -38,6 +38,7 @@ from app.ui.styles import (
     SECONDARY_BTN,
     TAB_ACTIVE_BTN,
     TAB_INACTIVE_BTN,
+    apply_theme_to_widget_tree,
 )
 
 
@@ -1263,3 +1264,6 @@ class LearnScreen(QWidget):
                 self._lesson_btn_state[lesson.id] = btn_state
 
         self._update_sidebar_visibility()
+
+    def apply_theme(self, theme_name: str) -> None:
+        apply_theme_to_widget_tree(self, theme_name)

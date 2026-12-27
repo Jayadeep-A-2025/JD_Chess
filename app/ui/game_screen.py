@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from app.core.chess_game import ChessGame
 from app.ui.chessboard_widget import ChessBoardWidget
-from app.ui.styles import PRIMARY_BTN, SECONDARY_BTN
+from app.ui.styles import PRIMARY_BTN, SECONDARY_BTN, apply_theme_to_widget_tree
 
 
 class GameScreen(QWidget):
@@ -30,6 +30,8 @@ class GameScreen(QWidget):
     restart_game_clicked = Signal()
     main_menu_clicked = Signal()
     analyze_game_clicked = Signal()
+    hint_requested = Signal()
+    quick_restart_clicked = Signal()
 
     def __init__(self, game: ChessGame, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -151,6 +153,34 @@ class GameScreen(QWidget):
         self.status_label.setStyleSheet("font-size: 13px; color: #6E5D53; line-height: 1.4; font-weight: 400;")
         status_layout.addWidget(self.status_label)
 
+        self.thinking_badge = QLabel("")
+        self.thinking_badge.setObjectName("thinkingBadge")
+        self.thinking_badge.setVisible(False)
+        self.thinking_badge.setStyleSheet(
+            "font-size: 11px; font-weight: 600; color: #8A6642; "
+            "background-color: #EFEBE3; border: 1px solid #DCD5CA; "
+            "border-radius: 6px; padding: 3px 10px;"
+        )
+        status_layout.addWidget(self.thinking_badge)
+
+        self.last_move_label = QLabel("")
+        self.last_move_label.setObjectName("lastComputerMoveLabel")
+        self.last_move_label.setVisible(False)
+        self.last_move_label.setWordWrap(True)
+        self.last_move_label.setStyleSheet("font-size: 12px; color: #4A3525; font-weight: 600;")
+        status_layout.addWidget(self.last_move_label)
+
+        self.hint_label = QLabel("")
+        self.hint_label.setObjectName("gameHintLabel")
+        self.hint_label.setVisible(False)
+        self.hint_label.setWordWrap(True)
+        self.hint_label.setStyleSheet(
+            "font-size: 12px; font-weight: 600; color: #3F6E4D; "
+            "background-color: #EFEBE3; border: 1px solid #C8D6C7; "
+            "border-radius: 6px; padding: 6px 10px;"
+        )
+        status_layout.addWidget(self.hint_label)
+
         self.sidebar_layout.addWidget(status_card)
 
         # ACTION BUTTONS ROW
@@ -164,6 +194,7 @@ class GameScreen(QWidget):
         self.new_game_button.clicked.connect(self.restart_game_clicked.emit)
 
         self.undo_button = QPushButton("Undo Move")
+        self.undo_button.setToolTip("Take back your last move")
         self.undo_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.undo_button.setMinimumHeight(40)
         self.undo_button.setStyleSheet(SECONDARY_BTN)
@@ -172,6 +203,30 @@ class GameScreen(QWidget):
         btn_row.addWidget(self.new_game_button)
         btn_row.addWidget(self.undo_button)
         self.sidebar_layout.addLayout(btn_row)
+
+        # ASSIST BUTTONS ROW (Hint & Quick Restart)
+        assist_row = QHBoxLayout()
+        assist_row.setSpacing(8)
+
+        self.hint_button = QPushButton("💡 Suggest Move")
+        self.hint_button.setObjectName("gameHintBtn")
+        self.hint_button.setToolTip("Get a beginner-friendly move suggestion")
+        self.hint_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hint_button.setMinimumHeight(38)
+        self.hint_button.setStyleSheet(SECONDARY_BTN)
+        self.hint_button.clicked.connect(self.hint_requested.emit)
+
+        self.restart_button = QPushButton("↺ Restart")
+        self.restart_button.setObjectName("gameQuickRestartBtn")
+        self.restart_button.setToolTip("Restart current match with the same settings")
+        self.restart_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.restart_button.setMinimumHeight(38)
+        self.restart_button.setStyleSheet(SECONDARY_BTN)
+        self.restart_button.clicked.connect(self.quick_restart_clicked.emit)
+
+        assist_row.addWidget(self.hint_button)
+        assist_row.addWidget(self.restart_button)
+        self.sidebar_layout.addLayout(assist_row)
 
         self.analyze_button = QPushButton("🔍 Analyze Game & Better Moves")
         self.analyze_button.setObjectName("gameScreenAnalyzeBtn")
@@ -396,3 +451,26 @@ class GameScreen(QWidget):
             self.bottom_banner["turn_chip"].setStyleSheet(active_chip_style)
             self.top_banner["turn_chip"].setText("")
             self.top_banner["turn_chip"].setStyleSheet("")
+
+    def set_thinking_indicator(self, thinking: bool, text: str = "● Computer is thinking...") -> None:
+        self.thinking_badge.setText(text)
+        self.thinking_badge.setVisible(bool(thinking))
+
+    def set_last_computer_move(self, text: str) -> None:
+        if text:
+            self.last_move_label.setText(text)
+            self.last_move_label.setVisible(True)
+        else:
+            self.last_move_label.setText("")
+            self.last_move_label.setVisible(False)
+
+    def set_hint_message(self, text: str) -> None:
+        if text:
+            self.hint_label.setText(text)
+            self.hint_label.setVisible(True)
+        else:
+            self.hint_label.setText("")
+            self.hint_label.setVisible(False)
+
+    def apply_theme(self, theme_name: str) -> None:
+        apply_theme_to_widget_tree(self, theme_name)

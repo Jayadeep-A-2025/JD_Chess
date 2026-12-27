@@ -22,7 +22,15 @@ from app.services.curriculum import get_curriculum
 from app.services.history_manager import HistoryManager
 from app.services.save_manager import SaveManager
 from app.services.user_profile_manager import UserProfileManager
-from app.ui.styles import PRIMARY_BTN, SECONDARY_BTN
+from app.ui.styles import (
+    PRIMARY_BTN,
+    SECONDARY_BTN,
+    THEME_MIDNIGHT_CRIMSON,
+    THEME_WARM_BEIGE,
+    apply_theme_to_widget_tree,
+    get_current_theme,
+)
+from app.version import __version__
 
 
 class EditUsernameDialog(QDialog):
@@ -101,6 +109,7 @@ class EditUsernameDialog(QDialog):
         self.save_button = self.save_btn
 
         layout.addLayout(btn_row)
+        apply_theme_to_widget_tree(self)
 
     def get_username(self) -> str:
         username = self.input_field.text().strip()
@@ -115,6 +124,7 @@ class HomeScreen(QWidget):
     learn_chess_clicked = Signal()
     history_clicked = Signal()
     username_changed = Signal(str)
+    theme_changed = Signal(str)
 
     def __init__(
         self,
@@ -226,7 +236,7 @@ class HomeScreen(QWidget):
 
         # FOOTER INFO
         self.footer_lbl = QLabel(
-            "AI Companion CM • 3 Active Save Slots • Offline Match Analysis & Elo Rating"
+            f"JD Chess v{__version__} • AI Companion CM • 3 Active Save Slots • Offline Match Analysis & Elo Rating"
         )
         self.footer_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.footer_lbl.setWordWrap(True)
@@ -336,6 +346,16 @@ class HomeScreen(QWidget):
         self.edit_user_btn.clicked.connect(self._prompt_edit_username)
         layout.addWidget(self.edit_user_btn)
 
+        # Quick Theme Switch Button
+        self.theme_toggle_btn = QPushButton("🌙 Crimson")
+        self.theme_toggle_btn.setObjectName("homeThemeToggleBtn")
+        self.theme_toggle_btn.setToolTip("Switch between Warm Beige & Walnut and Midnight Crimson themes")
+        self.theme_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.theme_toggle_btn.setMinimumHeight(38)
+        self.theme_toggle_btn.setStyleSheet(SECONDARY_BTN)
+        self.theme_toggle_btn.clicked.connect(self._toggle_theme)
+        layout.addWidget(self.theme_toggle_btn)
+
         # Vertical divider
         div = QFrame()
         div.setFrameShape(QFrame.Shape.VLine)
@@ -352,6 +372,23 @@ class HomeScreen(QWidget):
         layout.addWidget(self.cm_greeting_lbl, 1)
 
         return card
+
+    def _toggle_theme(self) -> None:
+        current = get_current_theme()
+        next_theme = (
+            THEME_MIDNIGHT_CRIMSON
+            if current == THEME_WARM_BEIGE
+            else THEME_WARM_BEIGE
+        )
+        self.theme_changed.emit(next_theme)
+
+    def apply_theme(self, theme_name: str) -> None:
+        apply_theme_to_widget_tree(self, theme_name)
+        if hasattr(self, "theme_toggle_btn"):
+            if theme_name == THEME_MIDNIGHT_CRIMSON:
+                self.theme_toggle_btn.setText("☀ Warm Beige")
+            else:
+                self.theme_toggle_btn.setText("🌙 Crimson")
 
     def _prompt_edit_username(self) -> None:
         current_name = self.profile_manager.get_username()

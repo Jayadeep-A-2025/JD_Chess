@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.ui.styles import PRIMARY_BTN, SECONDARY_BTN
+from app.ui.styles import PRIMARY_BTN, SECONDARY_BTN, apply_theme_to_widget_tree
 
 
 class GameOverDialog(QDialog):
@@ -168,6 +168,7 @@ class GameOverDialog(QDialog):
 
         main_layout.addLayout(btn_layout)
         self.setStyleSheet("background: transparent;")
+        apply_theme_to_widget_tree(self)
 
     def _on_analyze(self) -> None:
         self.analyze_clicked.emit()
