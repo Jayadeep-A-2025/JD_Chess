@@ -265,6 +265,7 @@ class HistoryManager:
         if game_mode == "Play vs Computer":
             opponent_rating = {
                 "Novice": 500,
+                "Beginner": 650,
                 "Easy": 800,
                 "Medium": 1200,
                 "Hard": 1600,

@@ -32,8 +32,9 @@ from app.ui.styles import (
 )
 
 DIFFICULTY_DESCRIPTIONS: dict[str, str] = {
-    "Novice": "Novice (0.05s • Skill 0): Very gentle pace, ideal for learning the board and piece moves.",
-    "Easy": "Easy (0.15s • Skill 3): Approachable beginner opponent that occasionally leaves openings.",
+    "Novice": "Novice (0.05s • Skill 0 • Depth 1): Very gentle pace, ideal for learning the board and piece moves.",
+    "Beginner": "Beginner (0.08s • Skill 0 • Depth 1): Relaxed opponent that plays natural, forgiving moves.",
+    "Easy": "Easy (0.15s • Skill 1 • Depth 2): Approachable opponent that occasionally makes beginner-friendly mistakes.",
     "Medium": "Medium (0.50s • Skill 8): Balanced club-level challenge with solid tactical play.",
     "Hard": "Hard (1.20s • Skill 20): Full-strength computer opponent for serious calculation practice.",
 }
@@ -147,7 +148,7 @@ class SetupScreen(QWidget):
         self.difficulty_combo.setStyle(QStyleFactory.create("Fusion"))
         self.difficulty_combo.setObjectName("difficultyCombo")
         self.difficulty_combo.setMinimumHeight(40)
-        self.difficulty_combo.addItems(["Novice", "Easy", "Medium", "Hard"])
+        self.difficulty_combo.addItems(["Novice", "Beginner", "Easy", "Medium", "Hard"])
         self.difficulty_combo.setCurrentText("Novice")
         self.difficulty_combo.setStyleSheet(style_sheet)
         self.difficulty_combo.currentTextChanged.connect(self._update_controls)
@@ -277,7 +278,7 @@ class SetupScreen(QWidget):
             self.difficulty_hint.setText(
                 DIFFICULTY_DESCRIPTIONS.get(
                     diff,
-                    "Skill: Easy (Skill 3) • Medium (Skill 8) • Hard (Skill 20)",
+                    "Skill: Beginner (0) • Easy (1) • Medium (8) • Hard (20)",
                 )
             )
             self.difficulty_label.setStyleSheet(

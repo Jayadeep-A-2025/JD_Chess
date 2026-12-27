@@ -32,10 +32,14 @@ from app.ui.history_screen import HistoryScreen
 from app.ui.home_screen import HomeScreen
 from app.ui.learn_screen import LearnScreen
 from app.ui.save_slots_dialog import SaveSlotsDialog
+from app.ui.settings_dialog import SettingsDialog
 from app.ui.setup_screen import SetupScreen
 from app.ui.styles import (
     app_global_theme,
+    apply_board_theme,
     apply_theme_to_widget_tree,
+    get_current_theme,
+    install_board_theme_hook,
     set_theme,
 )
 from app.version import __version__
@@ -96,8 +100,15 @@ class MainWindow(QMainWindow):
         self.profile_manager = profile_manager or UserProfileManager()
         self.history_manager = history_manager or HistoryManager()
 
+        initial_profile = self.profile_manager.get_profile()
+        self._board_theme = initial_profile.board_theme
+        self._highlight_legal_moves = initial_profile.highlight_legal_moves
+        self._beginner_assistance = initial_profile.beginner_assistance
+
         self.sound_manager = SoundManager(
-            enabled=self.profile_manager.get_profile().sound_enabled,
+            enabled=initial_profile.sound_enabled,
+            volume=initial_profile.sound_volume / 100.0,
+            computer_enabled=initial_profile.computer_sound_enabled,
             parent=self,
         )
 
@@ -142,6 +153,7 @@ class MainWindow(QMainWindow):
         self.home_screen.history_clicked.connect(self.navigate_to_history)
         self.home_screen.username_changed.connect(self._on_username_changed)
         self.home_screen.theme_changed.connect(self.apply_theme)
+        self.home_screen.settings_clicked.connect(self.open_settings_dialog)
         self.stack.addWidget(self.home_screen)
 
         # 2. Window 2: Game Setup & Configuration
@@ -149,8 +161,17 @@ class MainWindow(QMainWindow):
         self.setup_screen.sound_checkbox.setChecked(
             self.sound_manager.enabled
         )
+        self.setup_screen.hints_checkbox.setChecked(
+            self._highlight_legal_moves
+        )
+        self.setup_screen.difficulty_combo.setCurrentText(
+            initial_profile.preferred_difficulty
+        )
         self.setup_screen.sound_checkbox.toggled.connect(
             self._on_sound_preference_changed
+        )
+        self.setup_screen.hints_checkbox.toggled.connect(
+            self._on_legal_highlight_changed
         )
         self.setup_screen.back_to_menu_clicked.connect(self.navigate_to_home)
         self.setup_screen.start_game_clicked.connect(self.start_game_from_setup)
@@ -199,8 +220,20 @@ class MainWindow(QMainWindow):
         self.new_game_button = self.game_screen.new_game_button
         self.engine_badge = self.home_screen.engine_badge
 
+        # Hook both boards so active theme / board color scheme always applies
+        state_fn = lambda: (
+            self._board_theme,
+            get_current_theme(),
+            self._highlight_legal_moves,
+        )
+        install_board_theme_hook(self.board_widget, state_fn)
+        install_board_theme_hook(self.learn_screen.board_widget, state_fn)
+
+        # Apply beginner assistance visibility preference
+        self.game_screen.hint_button.setVisible(self._beginner_assistance)
+
         # Apply persisted theme across all screens
-        saved_theme = self.profile_manager.get_theme()
+        saved_theme = initial_profile.theme
         self.apply_theme(saved_theme, persist=False)
 
         # Initial screen navigation
@@ -270,6 +303,93 @@ class MainWindow(QMainWindow):
             self.learn_screen.apply_theme(resolved)
         else:
             apply_theme_to_widget_tree(self.learn_screen, resolved)
+
+        # Update both chessboards immediately to match theme / selected scheme
+        apply_board_theme(
+            self.board_widget,
+            self._board_theme,
+            resolved,
+            self._highlight_legal_moves,
+        )
+        apply_board_theme(
+            self.learn_screen.board_widget,
+            self._board_theme,
+            resolved,
+            self._highlight_legal_moves,
+        )
+
+    def open_settings_dialog(self) -> None:
+        """Open unified preferences dialog directly from the Main Menu."""
+        prof = self.profile_manager.get_profile()
+        dlg = SettingsDialog(
+            {
+                "theme": get_current_theme(),
+                "board_theme": prof.board_theme,
+                "sound_enabled": prof.sound_enabled,
+                "sound_volume": prof.sound_volume,
+                "computer_sound_enabled": prof.computer_sound_enabled,
+                "highlight_legal_moves": prof.highlight_legal_moves,
+                "beginner_assistance": prof.beginner_assistance,
+                "preferred_difficulty": prof.preferred_difficulty,
+            },
+            parent=self,
+        )
+        dlg.settings_applied.connect(self.apply_settings)
+        dlg.exec()
+
+    def apply_settings(self, settings: dict) -> None:
+        """Apply and persist all user preferences from SettingsDialog."""
+        prof = self.profile_manager.get_profile()
+        prof.theme = str(settings.get("theme", prof.theme))
+        prof.board_theme = str(settings.get("board_theme", prof.board_theme))
+        prof.sound_enabled = bool(settings.get("sound_enabled", prof.sound_enabled))
+        prof.sound_volume = max(0, min(100, int(settings.get("sound_volume", prof.sound_volume))))
+        prof.computer_sound_enabled = bool(
+            settings.get("computer_sound_enabled", prof.computer_sound_enabled)
+        )
+        prof.highlight_legal_moves = bool(
+            settings.get("highlight_legal_moves", prof.highlight_legal_moves)
+        )
+        prof.beginner_assistance = bool(
+            settings.get("beginner_assistance", prof.beginner_assistance)
+        )
+        prof.preferred_difficulty = str(
+            settings.get("preferred_difficulty", prof.preferred_difficulty)
+        )
+        self.profile_manager.save_profile(prof)
+
+        self._board_theme = prof.board_theme
+        self._highlight_legal_moves = prof.highlight_legal_moves
+        self._beginner_assistance = prof.beginner_assistance
+
+        self.sound_manager.set_enabled(prof.sound_enabled)
+        self.sound_manager.set_volume(prof.sound_volume / 100.0)
+        self.sound_manager.set_computer_enabled(prof.computer_sound_enabled)
+
+        self.setup_screen.sound_checkbox.blockSignals(True)
+        self.setup_screen.sound_checkbox.setChecked(prof.sound_enabled)
+        self.setup_screen.sound_checkbox.blockSignals(False)
+
+        self.setup_screen.hints_checkbox.blockSignals(True)
+        self.setup_screen.hints_checkbox.setChecked(prof.highlight_legal_moves)
+        self.setup_screen.hints_checkbox.blockSignals(False)
+
+        self.setup_screen.difficulty_combo.setCurrentText(prof.preferred_difficulty)
+        self.game_screen.hint_button.setVisible(prof.beginner_assistance)
+
+        self.apply_theme(prof.theme, persist=False)
+
+    def _on_legal_highlight_changed(self, enabled: bool) -> None:
+        self._highlight_legal_moves = bool(enabled)
+        prof = self.profile_manager.get_profile()
+        prof.highlight_legal_moves = self._highlight_legal_moves
+        self.profile_manager.save_profile(prof)
+        apply_board_theme(
+            self.board_widget,
+            self._board_theme,
+            get_current_theme(),
+            self._highlight_legal_moves,
+        )
 
     def suggest_move(self) -> str | None:
         """Suggest a helpful move for the current player using engine or heuristic evaluation."""
@@ -606,6 +726,7 @@ class MainWindow(QMainWindow):
         self.board_widget.set_orientation(self.player_color)
         self.board_widget.refresh()
         self.update_game_info()
+        self.sound_manager.play_game_start()
 
         if (
             self.is_computer_mode()
@@ -614,6 +735,21 @@ class MainWindow(QMainWindow):
             self.make_computer_move()
 
     def on_human_move_made(self) -> None:
+        # board_widget already played plain move/capture; upgrade special events only
+        board = self.game.board
+        if board.move_stack:
+            last_move = board.move_stack[-1]
+            prev = board.copy()
+            prev.pop()
+            if board.is_checkmate():
+                self.sound_manager.play("checkmate")
+            elif board.is_game_over():
+                self.sound_manager.play("game_over")
+            elif board.is_check():
+                self.sound_manager.play("check")
+            elif prev.is_castling(last_move):
+                self.sound_manager.play("castle")
+
         self.update_game_info()
 
         if self.is_computer_mode() and not self.game.board.is_game_over():
@@ -716,12 +852,23 @@ class MainWindow(QMainWindow):
         try:
             move = chess.Move.from_uci(uci_move)
             if move in self.game.board.legal_moves:
+                was_capture = self.game.board.is_capture(move)
+                was_castle = self.game.board.is_castling(move)
                 san = self.game.board.san(move)
                 self.game.make_move(uci_move)
                 from_sq = chess.square_name(move.from_square)
                 to_sq = chess.square_name(move.to_square)
                 self.game_screen.set_last_computer_move(
                     f"Last computer move: {san} ({from_sq} → {to_sq})"
+                )
+                self.sound_manager.play_move_event(
+                    ply=len(self.game.board.move_stack),
+                    is_capture=was_capture,
+                    is_castle=was_castle,
+                    is_check=self.game.board.is_check(),
+                    is_checkmate=self.game.board.is_checkmate(),
+                    is_game_over=self.game.board.is_game_over(),
+                    is_computer=True,
                 )
         except Exception as exc:
             QMessageBox.warning(

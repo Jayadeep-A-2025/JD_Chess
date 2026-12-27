@@ -8,17 +8,44 @@ from app.engine.stockfish_engine import ComputerEngine, StockfishEngine
 def test_difficulty_settings_are_available():
     settings = ComputerEngine.DIFFICULTY_SETTINGS
 
-    assert set(settings) == {"Novice","Easy", "Medium", "Hard"}
+    assert set(settings) == {"Novice", "Beginner", "Easy", "Medium", "Hard"}
+    assert settings["Beginner"]["skill"] == 0
+    assert settings["Easy"]["skill"] <= 2
+    assert settings["Easy"]["skill"] > settings["Beginner"]["skill"]
     assert settings["Easy"]["skill"] < settings["Medium"]["skill"]
     assert settings["Medium"]["skill"] < settings["Hard"]["skill"]
+    assert settings["Medium"] == {"time": 0.50, "skill": 8}
+    assert settings["Hard"] == {"time": 1.20, "skill": 20}
     assert StockfishEngine.DIFFICULTY_SETTINGS == ComputerEngine.DIFFICULTY_SETTINGS
 
 
 def test_difficulty_thinking_times_increase():
     settings = ComputerEngine.DIFFICULTY_SETTINGS
 
+    assert settings["Beginner"]["time"] < settings["Easy"]["time"]
     assert settings["Easy"]["time"] < settings["Medium"]["time"]
     assert settings["Medium"]["time"] < settings["Hard"]["time"]
+
+
+def test_candidate_move_selection_always_legal():
+    class FakeEngine:
+        def analyse(self, board, limit, multipv=1):
+            moves = list(board.legal_moves)[:multipv]
+            return [{"pv": [mv]} for mv in moves]
+
+        def play(self, board, limit):
+            class Res:
+                move = next(iter(board.legal_moves))
+            return Res()
+
+    board = chess.Board()
+    fake = FakeEngine()
+    for _ in range(15):
+        uci = ComputerEngine._choose_candidate_move(
+            fake, board, time_limit=0.1, depth=2, multipv=5, blunder_chance=0.65
+        )
+        assert uci is not None
+        assert chess.Move.from_uci(uci) in board.legal_moves
 
 
 def test_engine_returns_no_move_for_finished_game():

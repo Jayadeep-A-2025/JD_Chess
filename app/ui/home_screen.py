@@ -125,6 +125,7 @@ class HomeScreen(QWidget):
     history_clicked = Signal()
     username_changed = Signal(str)
     theme_changed = Signal(str)
+    settings_clicked = Signal()
 
     def __init__(
         self,
@@ -355,6 +356,16 @@ class HomeScreen(QWidget):
         self.theme_toggle_btn.setStyleSheet(SECONDARY_BTN)
         self.theme_toggle_btn.clicked.connect(self._toggle_theme)
         layout.addWidget(self.theme_toggle_btn)
+
+        # Settings button (Theme, Board Colors, Sound, Gameplay Assist)
+        self.settings_btn = QPushButton("⚙ Settings")
+        self.settings_btn.setObjectName("homeSettingsBtn")
+        self.settings_btn.setToolTip("Configure theme, chessboard colors, sound effects, and gameplay preferences")
+        self.settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.settings_btn.setMinimumHeight(38)
+        self.settings_btn.setStyleSheet(SECONDARY_BTN)
+        self.settings_btn.clicked.connect(self.settings_clicked.emit)
+        layout.addWidget(self.settings_btn)
 
         # Vertical divider
         div = QFrame()

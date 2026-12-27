@@ -16,10 +16,11 @@ class ComputerEngine:
     """Manage a Computer chess engine process and request computer moves."""
 
     DIFFICULTY_SETTINGS = {
-        "Novice": {"time": 0.05, "skill": 0},
-        "Easy":   {"time": 0.15, "skill": 3},
-        "Medium": {"time": 0.50, "skill": 8},
-        "Hard":   {"time": 1.20, "skill": 20},
+        "Novice":   {"time": 0.05, "skill": 0, "depth": 1, "multipv": 8, "blunder_chance": 0.75},
+        "Beginner": {"time": 0.08, "skill": 0, "depth": 1, "multipv": 6, "blunder_chance": 0.65},
+        "Easy":     {"time": 0.15, "skill": 1, "depth": 2, "multipv": 5, "blunder_chance": 0.50},
+        "Medium":   {"time": 0.50, "skill": 8},
+        "Hard":     {"time": 1.20, "skill": 20},
     }
 
     def __init__(self, engine_path: str | None = None) -> None:
@@ -126,18 +127,27 @@ class ComputerEngine:
                     except Exception:
                         pass
 
-            # If it's Easy mode, introduce a chance to make a random amateur move (e.g., 35% of the time)
-            if difficulty == "Easy":
-                legal_moves = list(board.legal_moves)
-                # 35% chance to play a completely random move, simulating a beginner blunder
-                if legal_moves and random.random() < 0.35:
-                    return random.choice(legal_moves).uci()
+            # Shallow candidate-move selection for beginner-friendly difficulties
+            depth = settings.get("depth")
+            multipv = int(settings.get("multipv", 1))
+            blunder_chance = float(settings.get("blunder_chance", 0.0))
+
+            if depth is not None and multipv > 1:
+                self._searching = True
+                try:
+                    return self._choose_candidate_move(
+                        engine, board, settings["time"], depth, multipv, blunder_chance
+                    )
+                except (chess.engine.EngineError, chess.engine.EngineTerminatedError):
+                    return None
+                finally:
+                    self._searching = False
 
             self._searching = True
             try:
                 result = engine.play(
                     board,
-                    chess.engine.Limit(time=settings["time"]),
+                    chess.engine.Limit(time=settings["time"], depth=depth),
                 )
             except (chess.engine.EngineError, chess.engine.EngineTerminatedError):
                 return None
@@ -145,6 +155,58 @@ class ComputerEngine:
                 self._searching = False
 
         return result.move.uci() if result.move else None
+
+    @staticmethod
+    def _choose_candidate_move(
+        engine: chess.engine.SimpleEngine,
+        board: chess.Board,
+        time_limit: float,
+        depth: int,
+        multipv: int,
+        blunder_chance: float,
+    ) -> str | None:
+        """Select a legal candidate move using shallow MultiPV analysis.
+
+        Avoids always playing the top engine move so Beginner/Easy feel natural
+        and approachable while still obeying all chess rules.
+        """
+        legal_moves = list(board.legal_moves)
+        if not legal_moves:
+            return None
+        if len(legal_moves) == 1:
+            return legal_moves[0].uci()
+
+        limit = chess.engine.Limit(time=time_limit, depth=depth)
+        k = min(multipv, len(legal_moves))
+        candidates: list[chess.Move] = []
+
+        try:
+            infos = engine.analyse(board, limit, multipv=k)
+            if isinstance(infos, dict):
+                infos = [infos]
+            for info in infos:
+                pv = info.get("pv")
+                if pv:
+                    mv = pv[0]
+                    if mv in board.legal_moves and mv not in candidates:
+                        candidates.append(mv)
+        except Exception:
+            candidates = []
+
+        if not candidates:
+            result = engine.play(board, limit)
+            return result.move.uci() if result.move else legal_moves[0].uci()
+
+        # Occasionally pick a suboptimal (non-#1) candidate for softer play
+        if len(candidates) > 1 and random.random() < blunder_chance:
+            suboptimal = candidates[1:]
+            # Slightly favor middle-to-lower candidates over the 2nd-best engine line
+            weights = [float(i + 1) for i in range(len(suboptimal))]
+            return random.choices(suboptimal, weights=weights, k=1)[0].uci()
+
+        # Otherwise choose gently among top 2-3 candidates
+        top_pool = candidates[: min(3, len(candidates))]
+        return random.choice(top_pool).uci()
 
     def cancel_search(self) -> None:
         """Send a stop command to the engine subprocess if a search is in progress.

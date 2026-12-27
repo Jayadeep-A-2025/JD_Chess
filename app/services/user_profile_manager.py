@@ -32,6 +32,12 @@ class UserProfile:
     lesson_history: dict[str, dict[str, Any]] = field(default_factory=dict)
     unlocked_level: int = 1
     theme: str = "Warm Beige & Walnut"
+    board_theme: str = "Match Theme"
+    sound_volume: int = 60
+    computer_sound_enabled: bool = True
+    highlight_legal_moves: bool = True
+    beginner_assistance: bool = True
+    preferred_difficulty: str = "Novice"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -52,10 +58,21 @@ class UserProfile:
             lesson_history={k: dict(v) for k, v in self.lesson_history.items()},
             unlocked_level=self.unlocked_level,
             theme=self.theme,
+            board_theme=self.board_theme,
+            sound_volume=self.sound_volume,
+            computer_sound_enabled=self.computer_sound_enabled,
+            highlight_legal_moves=self.highlight_legal_moves,
+            beginner_assistance=self.beginner_assistance,
+            preferred_difficulty=self.preferred_difficulty,
         )
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> UserProfile:
+        raw_vol = data.get("sound_volume", 60)
+        try:
+            vol = max(0, min(100, int(raw_vol)))
+        except (TypeError, ValueError):
+            vol = 60
         return cls(
             username=str(data.get("username", _DEFAULT_USERNAME)).strip() or _DEFAULT_USERNAME,
             completed_lessons=list(data.get("completed_lessons", [])),
@@ -70,6 +87,12 @@ class UserProfile:
             lesson_history=dict(data.get("lesson_history", {})),
             unlocked_level=int(data.get("unlocked_level", 1)),
             theme=str(data.get("theme", "Warm Beige & Walnut")).strip() or "Warm Beige & Walnut",
+            board_theme=str(data.get("board_theme", "Match Theme")).strip() or "Match Theme",
+            sound_volume=vol,
+            computer_sound_enabled=bool(data.get("computer_sound_enabled", True)),
+            highlight_legal_moves=bool(data.get("highlight_legal_moves", True)),
+            beginner_assistance=bool(data.get("beginner_assistance", True)),
+            preferred_difficulty=str(data.get("preferred_difficulty", "Novice")).strip() or "Novice",
         )
 
 

@@ -8,14 +8,19 @@ from PySide6.QtWidgets import QApplication
 
 from app.services.history_manager import HistoryManager
 from app.services.save_manager import SaveManager
+from app.services.sound_manager import SoundManager
 from app.services.user_profile_manager import UserProfileManager
 from app.ui.main_window import MainWindow
+from app.ui.settings_dialog import SettingsDialog
 from app.ui.setup_screen import DIFFICULTY_DESCRIPTIONS
 from app.ui.styles import (
+    BOARD_SCHEME_MATCH,
+    BOARD_SCHEME_SLATE,
     THEME_MIDNIGHT_CRIMSON,
     THEME_WARM_BEIGE,
     get_current_theme,
     get_theme_names,
+    resolve_board_palette,
     set_theme,
     theme_palette,
     translate_stylesheet,
@@ -40,14 +45,102 @@ def _make_window(tmp_path):
     )
 
 
-def test_version_is_3_0_0(qapp, tmp_path):
-    assert __version__ == "3.0.0"
+def test_version_is_3_0_2(qapp, tmp_path):
+    assert __version__ == "3.0.2"
     win = _make_window(tmp_path)
     try:
-        assert "3.0.0" in win.windowTitle()
-        assert "3.0.0" in win.home_screen.footer_lbl.text()
+        assert "3.0.2" in win.windowTitle()
+        assert "3.0.2" in win.home_screen.footer_lbl.text()
     finally:
         win.close()
+
+
+def test_midnight_crimson_board_palette_and_live_update(qapp, tmp_path):
+    pal = resolve_board_palette(BOARD_SCHEME_MATCH, THEME_MIDNIGHT_CRIMSON)
+    assert pal["light"].lower() == "#2e2a30"
+    assert pal["dark"].lower() == "#151317"
+    assert pal["selected"].lower() == "#5c1d24"
+    assert pal["check"].lower() == "#991b1b"
+    # Ensure no wooden/brown square colors leak in Midnight Crimson
+    assert "#e8d8c4" not in str(pal).lower()
+    assert "#5c3d28" not in str(pal).lower()
+
+    win = _make_window(tmp_path)
+    try:
+        win.apply_theme(THEME_MIDNIGHT_CRIMSON)
+        sq_css = win.board_widget.square_buttons[(0, 0)].styleSheet().lower()
+        assert "#2e2a30" in sq_css
+        frame_css = win.board_widget.board_frame.styleSheet().lower()
+        assert "#0c0a0d" in frame_css
+
+        # Verify custom Classic Slate board scheme overrides app theme
+        win.apply_settings({"board_theme": BOARD_SCHEME_SLATE, "theme": THEME_MIDNIGHT_CRIMSON})
+        assert "#cfd8dc" in win.board_widget.square_buttons[(0, 0)].styleSheet().lower()
+    finally:
+        set_theme(THEME_WARM_BEIGE)
+        win.close()
+
+
+def test_settings_dialog_and_persistence(qapp, tmp_path):
+    profile_path = tmp_path / "profile.json"
+    win = MainWindow(
+        start_screen="home",
+        save_manager=SaveManager(storage_path=tmp_path / "saves.json"),
+        profile_manager=UserProfileManager(storage_path=profile_path),
+        history_manager=HistoryManager(storage_path=tmp_path / "history.json"),
+    )
+    try:
+        assert hasattr(win.home_screen, "settings_btn")
+        new_settings = {
+            "theme": THEME_MIDNIGHT_CRIMSON,
+            "board_theme": BOARD_SCHEME_MATCH,
+            "sound_enabled": False,
+            "sound_volume": 35,
+            "computer_sound_enabled": False,
+            "highlight_legal_moves": False,
+            "beginner_assistance": False,
+            "preferred_difficulty": "Medium",
+        }
+        dlg = SettingsDialog(new_settings, parent=win)
+        assert dlg.get_settings() == new_settings
+
+        win.apply_settings(new_settings)
+        reloaded = UserProfileManager(storage_path=profile_path).get_profile()
+        assert reloaded.theme == THEME_MIDNIGHT_CRIMSON
+        assert reloaded.sound_enabled is False
+        assert reloaded.sound_volume == 35
+        assert reloaded.computer_sound_enabled is False
+        assert reloaded.highlight_legal_moves is False
+        assert reloaded.beginner_assistance is False
+        assert reloaded.preferred_difficulty == "Medium"
+        assert win.game_screen.hint_button.isHidden()
+        assert win.setup_screen.difficulty_combo.currentText() == "Medium"
+    finally:
+        set_theme(THEME_WARM_BEIGE)
+        win.close()
+
+
+def test_sound_manager_events_volume_and_dedup(qapp):
+    sm = SoundManager(enabled=True, volume=0.5, computer_enabled=True)
+    for key in ("move", "computer_move", "capture", "castle", "check", "checkmate", "game_start", "game_over"):
+        assert key in sm.SOUND_FILES
+
+    # Move event deduplication for same ply
+    s1 = sm.play_move_event(ply=1, is_computer=False)
+    s2 = sm.play_move_event(ply=1, is_computer=False)
+    assert s1 == "move"
+    assert s2 is None
+
+    # Computer move sound disabled independently
+    sm.set_computer_enabled(False)
+    assert sm.play_move_event(ply=2, is_computer=True) is None
+    assert sm.play_move_event(ply=3, is_capture=True, is_computer=False) == "capture"
+
+    # Volume clamping and master toggle
+    sm.set_volume(1.5)
+    assert sm.volume == 1.0
+    sm.set_enabled(False)
+    assert sm.play("move") is False
 
 
 def test_midnight_crimson_theme_registry_and_translation():
