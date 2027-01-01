@@ -84,6 +84,7 @@ jobs:
         shell: bash
         run: |
           pyinstaller --windowed --clean \
+            --icon assets/icons/jd_chess_icon.icns \
             --add-data "assets/icons:assets/icons" \
             --add-data "assets/sounds:assets/sounds" \
             --add-binary "assets/stockfish:assets" \

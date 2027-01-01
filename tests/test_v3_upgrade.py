@@ -45,12 +45,12 @@ def _make_window(tmp_path):
     )
 
 
-def test_version_is_3_0_2(qapp, tmp_path):
-    assert __version__ == "3.0.2"
+def test_version_is_4_2_0(qapp, tmp_path):
+    assert __version__ == "4.2.0"
     win = _make_window(tmp_path)
     try:
-        assert "3.0.2" in win.windowTitle()
-        assert "3.0.2" in win.home_screen.footer_lbl.text()
+        assert "4.2.0" in win.windowTitle()
+        assert "4.2.0" in win.home_screen.footer_lbl.text()
     finally:
         win.close()
 

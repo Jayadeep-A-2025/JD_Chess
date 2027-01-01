@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8B1E2D"/>
+      <stop offset="55%" stop-color="#5E111B"/>
+      <stop offset="100%" stop-color="#3A0910"/>
+    </linearGradient>
+    <linearGradient id="goldEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F2D07E"/>
+      <stop offset="50%" stop-color="#C99A3B"/>
+      <stop offset="100%" stop-color="#8F6720"/>
+    </linearGradient>
+    <linearGradient id="ivory" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="65%" stop-color="#F4ECD8"/>
+      <stop offset="100%" stop-color="#DDD0B4"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Deep crimson rounded square with thin gold edge -->
+  <rect x="44" y="44" width="936" height="936" rx="205" ry="205" fill="url(#bg)"/>
+  <rect x="54" y="54" width="916" height="916" rx="196" ry="196" fill="none" stroke="url(#goldEdge)" stroke-width="20"/>
+
+  <!-- Subtle dark inner shadow base bar for depth -->
+  <rect x="268" y="794" width="488" height="44" rx="22" fill="#29060B" opacity="0.55"/>
+
+  <!-- Bold ivory knight silhouette (clean geometric shapes, readable at 16px) -->
+  <g fill="url(#ivory)">
+    <!-- Plinth / base -->
+    <rect x="256" y="756" width="512" height="68" rx="24"/>
+    <rect x="300" y="704" width="424" height="60" rx="20"/>
+
+    <!-- Neck, mane, ear, head, snout -->
+    <path d="
+      M 326 716
+      C 326 600, 356 490, 412 406
+      L 322 456
+      C 292 472, 256 456, 252 422
+      C 248 390, 266 358, 294 338
+      L 418 248
+      C 424 206, 444 176, 474 166
+      L 496 226
+      L 548 168
+      C 648 192, 728 274, 754 398
+      C 778 514, 742 630, 696 716
+      Z
+    "/>
+  </g>
+
+  <!-- Minimal crimson eye & nostril accents for unmistakable knight readability -->
+  <circle cx="436" cy="316" r="22" fill="#4E0E17"/>
+  <circle cx="308" cy="408" r="13" fill="#4E0E17"/>
+  <!-- Thin mane highlight groove -->
+  <path d="M 596 270 C 668 336, 700 446, 668 584" fill="none" stroke="#4E0E17" stroke-width="26" stroke-linecap="round"/>
+</svg>

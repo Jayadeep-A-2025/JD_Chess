@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.analysis_service import AnalysisResult, MoveAnnotation, analyze_game
-from app.ui.styles import PRIMARY_BTN, SECONDARY_BTN
+from app.ui.styles import PRIMARY_BTN, SECONDARY_BTN, apply_theme_to_widget_tree
 
 
 # ---------------------------------------------------------------------------
@@ -177,6 +177,7 @@ class AnalysisDialog(QDialog):
 
         # Run analysis (uses Computer engine or heuristic fallback)
         self._show_loading()
+        apply_theme_to_widget_tree(self)
         self._start_analysis()
 
     # ------------------------------------------------------------------
@@ -318,6 +319,10 @@ class AnalysisDialog(QDialog):
     def _on_analysis_done(self, result: AnalysisResult) -> None:
         self._result = result
         self._show_results(result)
+        apply_theme_to_widget_tree(self)
+
+    def apply_theme(self, theme_name: str) -> None:
+        apply_theme_to_widget_tree(self, theme_name)
 
     def _on_analysis_error(self, msg: str) -> None:
         self._show_error(msg)

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from app.core.chess_game import ChessGame
 from app.services.sound_manager import SoundManager
+from app.engine.engine_factory import create_engine, detect_available_engine
 from app.engine.stockfish_engine import ComputerEngine, StockfishEngine
 from app.services.history_manager import HistoryManager, MatchRecord
 from app.services.save_manager import SaveManager, SaveSlot
@@ -40,6 +41,7 @@ from app.ui.styles import (
     apply_theme_to_widget_tree,
     get_current_theme,
     install_board_theme_hook,
+    restyle_open_windows,
     set_theme,
 )
 from app.version import __version__
@@ -114,8 +116,9 @@ class MainWindow(QMainWindow):
 
         self._game_over_processed = False
 
-        # Engine detection
-        detected_engine = ComputerEngine.find_engine()
+        # Engine detection (prefers cached Maia-3, falls back to Stockfish)
+        detected_name, detected_engine = detect_available_engine()
+        self.engine_name = detected_name
         self.engine_ready = bool(detected_engine)
         self.engine_path = detected_engine
 
@@ -148,6 +151,12 @@ class MainWindow(QMainWindow):
             parent=self,
         )
         self.home_screen.new_game_clicked.connect(self.navigate_to_setup)
+        self.home_screen.play_computer_clicked.connect(
+            lambda: self._navigate_to_setup_mode(self.COMPUTER_MODE)
+        )
+        self.home_screen.two_players_clicked.connect(
+            lambda: self._navigate_to_setup_mode(self.LOCAL_MODE)
+        )
         self.home_screen.continue_game_clicked.connect(self.open_continue_dialog)
         self.home_screen.learn_chess_clicked.connect(self.navigate_to_learn)
         self.home_screen.history_clicked.connect(self.navigate_to_history)
@@ -271,6 +280,11 @@ class MainWindow(QMainWindow):
         """Switch to Window 2: Game Setup & Configuration."""
         self.stack.setCurrentWidget(self.setup_screen)
 
+    def _navigate_to_setup_mode(self, mode: str) -> None:
+        """Open Setup screen with the chosen mode preselected."""
+        self.setup_screen.mode_combo.setCurrentText(mode)
+        self.navigate_to_setup()
+
     def navigate_to_game(self) -> None:
         """Switch to Window 3: Chess Board Game Screen."""
         self.stack.setCurrentWidget(self.game_screen)
@@ -317,6 +331,8 @@ class MainWindow(QMainWindow):
             resolved,
             self._highlight_legal_moves,
         )
+        # Restyle any other open top-level windows/dialogs immediately
+        restyle_open_windows(resolved)
 
     def open_settings_dialog(self) -> None:
         """Open unified preferences dialog directly from the Main Menu."""
@@ -459,7 +475,8 @@ class MainWindow(QMainWindow):
 
         if mode == self.COMPUTER_MODE and self.engine is None:
             try:
-                self.engine = ComputerEngine()
+                self.engine = create_engine(prefer="maia")
+                self.engine_name = getattr(self.engine, "engine_name", "Computer")
                 self.engine_error = None
             except Exception as exc:
                 self.engine_error = str(exc)
@@ -636,7 +653,8 @@ class MainWindow(QMainWindow):
         self.cancel_pending_computer_move()
         if mode == self.COMPUTER_MODE and self.engine is None:
             try:
-                self.engine = ComputerEngine()
+                self.engine = create_engine(prefer="maia")
+                self.engine_name = getattr(self.engine, "engine_name", "Computer")
                 self.engine_error = None
             except Exception as exc:
                 self.engine_error = str(exc)

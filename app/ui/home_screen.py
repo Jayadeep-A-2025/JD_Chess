@@ -6,6 +6,7 @@ Redesigned in Warm Beige & Walnut theme: clean, elegant, minimal, and traditiona
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QComboBox,
     QDialog,
     QFrame,
     QGridLayout,
@@ -14,6 +15,8 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
+    QStyleFactory,
     QVBoxLayout,
     QWidget,
 )
@@ -28,7 +31,9 @@ from app.ui.styles import (
     THEME_MIDNIGHT_CRIMSON,
     THEME_WARM_BEIGE,
     apply_theme_to_widget_tree,
+    combo_style,
     get_current_theme,
+    get_theme_names,
 )
 from app.version import __version__
 
@@ -120,6 +125,8 @@ class HomeScreen(QWidget):
     """Main Home Menu with User Profile, companion CM, and 4 main options."""
 
     new_game_clicked = Signal()
+    play_computer_clicked = Signal()
+    two_players_clicked = Signal()
     continue_game_clicked = Signal()
     learn_chess_clicked = Signal()
     history_clicked = Signal()
@@ -160,76 +167,104 @@ class HomeScreen(QWidget):
         self.scroll_content = QWidget()
         self.scroll_content.setStyleSheet("background-color: #F7F4EE;")
         self.main_layout = QVBoxLayout(self.scroll_content)
-        self.main_layout.setContentsMargins(20, 14, 20, 16)
+        self.main_layout.setContentsMargins(28, 16, 28, 20)
         self.main_layout.setSpacing(12)
 
         # -------------------------------------------------------------
-        # TOP BAR: User Profile & Companion CM Greeting
+        # TOP BAR: Slim profile chip + Theme selector + Settings
         # -------------------------------------------------------------
         self.profile_card = self._build_profile_card()
         self.main_layout.addWidget(self.profile_card)
 
-        # Centered container for max width aesthetics on desktop
+        # Vertically centred container that widens cleanly with the window
+        self.main_layout.addStretch(1)
+
         self.center_container = QWidget()
         self.center_container.setStyleSheet("background: transparent;")
-        self.center_container.setMaximumWidth(780)
+        self.center_container.setMaximumWidth(1100)
+        self.center_container.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
         self.center_layout = QVBoxLayout(self.center_container)
         self.center_layout.setContentsMargins(0, 0, 0, 0)
-        self.center_layout.setSpacing(10)
+        self.center_layout.setSpacing(18)
 
-        # HERO HEADER: App Title & Status
+        # HERO HEADER: App Title, subtle CM greeting, and Status Pill
         self.hero_layout = QVBoxLayout()
-        self.hero_layout.setSpacing(4)
+        self.hero_layout.setSpacing(6)
         self.hero_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.title_lbl = QLabel("JD CHESS")
+        self.title_lbl = QLabel("♔  JD CHESS  ♛")
         self.title_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.title_lbl.setStyleSheet(
-            "font-size: 24px; font-weight: 800; color: #241B16; letter-spacing: 2px;"
+            "font-size: 32px; font-weight: 800; color: #241B16; letter-spacing: 3px;"
         )
         self.hero_layout.addWidget(self.title_lbl)
 
         self.sub_lbl = QLabel("A Classical Desktop Chess Studio & Companion")
         self.sub_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.sub_lbl.setStyleSheet("font-size: 12px; color: #6E5D53; font-weight: 500;")
+        self.sub_lbl.setStyleSheet("font-size: 13px; color: #6E5D53; font-weight: 500;")
         self.hero_layout.addWidget(self.sub_lbl)
 
-        # Engine Status Pill
+        # Subtle one-line CM greeting below the title
+        self.cm_greeting_lbl = QLabel()
+        self.cm_greeting_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.cm_greeting_lbl.setWordWrap(True)
+        self.cm_greeting_lbl.setStyleSheet(
+            "font-size: 12px; color: #8C8276; font-weight: 400; margin-top: 2px;"
+        )
+        self.hero_layout.addWidget(self.cm_greeting_lbl)
+
+        # Small Engine Status Pill with clear spacing before the cards
+        self.hero_layout.addSpacing(6)
         self.engine_badge = QLabel()
         self.engine_badge.setObjectName("engineStatusPill")
         self.engine_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.set_engine_status(self.engine_ready, self.engine_path)
         self.hero_layout.addWidget(self.engine_badge, 0, Qt.AlignmentFlag.AlignCenter)
+        self.hero_layout.addSpacing(6)
 
         self.center_layout.addLayout(self.hero_layout)
 
         # -------------------------------------------------------------
-        # 4 PRIMARY CHOICES (Responsive Grid)
+        # 4 PRIMARY CHOICES (Equal-size responsive 2x2 Grid)
         # -------------------------------------------------------------
         self.grid = QGridLayout()
-        self.grid.setSpacing(10)
+        self.grid.setSpacing(16)
 
-        # 1. NEW GAME
+        # 1. PLAY COMPUTER (also keeps homeNewGameBtn id for backward compatibility)
         self.new_game_card = self._create_card(
-            title_text="New Game",
-            desc_text="Start a fresh match with custom rules, side perspective, and computer difficulty.",
+            title_text="Play Computer",
+            desc_text="Challenge the AI across Beginner, Easy, Medium, and Hard levels with hints & takebacks.",
             btn_text="New Game →",
             btn_id="homeNewGameBtn",
-            badge_text="Fresh Match",
+            badge_text="AI Match",
             badge_color=("#4A3525", "#EFEBE3", "#DCD5CA"),
-            on_click=self.new_game_clicked.emit,
+            on_click=self.play_computer_clicked.emit,
             is_primary=True,
         )
 
-        # 2. CONTINUE GAME
+        # 2. TWO PLAYERS (local pass-and-play)
+        self.two_players_card = self._create_card(
+            title_text="Two Players",
+            desc_text="Play a classic local match on one screen with full rules, castling, and move history.",
+            btn_text="Play Local →",
+            btn_id="homeTwoPlayersBtn",
+            badge_text="Local 2P",
+            badge_color=("#4A3525", "#EFEBE3", "#DCD5CA"),
+            on_click=self.two_players_clicked.emit,
+            is_primary=False,
+        )
+
+        # 3. CONTINUE GAME (shown prominently when at least one save exists)
         self.continue_game_card, self.save_status_badge, self.continue_btn = (
             self._create_continue_card()
         )
 
-        # 3. LEARN CHESS (with CM)
+        # 4. ACADEMY (Learn Chess with CM)
         self.learn_card, self.learn_badge = self._create_learn_card()
 
-        # 4. MATCH HISTORY & RATING
+        # 5. MATCH HISTORY & RATING
         self.history_card, self.history_badge = self._create_history_card()
 
         self._apply_grid_layout(is_mobile=False)
@@ -244,7 +279,13 @@ class HomeScreen(QWidget):
         self.footer_lbl.setStyleSheet("font-size: 11px; color: #8C8276; font-weight: 500; margin-top: 4px;")
         self.center_layout.addWidget(self.footer_lbl)
 
-        self.main_layout.addWidget(self.center_container, 0, Qt.AlignmentFlag.AlignCenter)
+        # Wrap in an HBox so center_container expands smoothly up to 1100px and stays centred
+        center_row = QHBoxLayout()
+        center_row.setContentsMargins(0, 0, 0, 0)
+        center_row.addStretch(0)
+        center_row.addWidget(self.center_container, 1)
+        center_row.addStretch(0)
+        self.main_layout.addLayout(center_row)
         self.main_layout.addStretch(1)
 
         self.scroll_area.setWidget(self.scroll_content)
@@ -257,20 +298,35 @@ class HomeScreen(QWidget):
     # Responsive Grid Layout for Mobile & Desktop
     # -------------------------------------------------------------
     def _apply_grid_layout(self, is_mobile: bool) -> None:
-        """Dynamically re-layout 4 cards into 1 column (mobile) or 2x2 (desktop)."""
+        """Dynamically re-layout primary cards into 1 column (mobile) or equal 2x2 (desktop)."""
         while self.grid.count():
             self.grid.takeAt(0)
 
+        for col in range(2):
+            self.grid.setColumnStretch(col, 0)
+        for row in range(6):
+            self.grid.setRowStretch(row, 0)
+
+        has_save = self.save_manager.active_save_count() > 0
+        cards = [self.new_game_card, self.two_players_card, self.learn_card]
+        if has_save:
+            cards.append(self.continue_game_card)
+        cards.append(self.history_card)
+
+        self.continue_game_card.setVisible(has_save)
+
         if is_mobile:
-            self.grid.addWidget(self.new_game_card, 0, 0)
-            self.grid.addWidget(self.continue_game_card, 1, 0)
-            self.grid.addWidget(self.learn_card, 2, 0)
-            self.grid.addWidget(self.history_card, 3, 0)
+            self.grid.setColumnStretch(0, 1)
+            for idx, card in enumerate(cards):
+                self.grid.addWidget(card, idx, 0)
+                self.grid.setRowStretch(idx, 1)
         else:
-            self.grid.addWidget(self.new_game_card, 0, 0)
-            self.grid.addWidget(self.continue_game_card, 0, 1)
-            self.grid.addWidget(self.learn_card, 1, 0)
-            self.grid.addWidget(self.history_card, 1, 1)
+            self.grid.setColumnStretch(0, 1)
+            self.grid.setColumnStretch(1, 1)
+            for idx, card in enumerate(cards):
+                r, c = idx // 2, idx % 2
+                self.grid.addWidget(card, r, c)
+                self.grid.setRowStretch(r, 1)
 
         self._is_mobile_grid = is_mobile
         self._grid_columns = 1 if is_mobile else 2
@@ -287,77 +343,75 @@ class HomeScreen(QWidget):
         if is_compact != getattr(self, "_is_compact", None):
             self._is_compact = is_compact
             if is_compact:
-                self.main_layout.setContentsMargins(16, 8, 16, 8)
-                self.main_layout.setSpacing(8)
-                self.center_layout.setSpacing(6)
-                self.hero_layout.setSpacing(2)
-                self.title_lbl.setStyleSheet(
-                    "font-size: 20px; font-weight: 800; color: #241B16; letter-spacing: 1.5px;"
-                )
-                self.grid.setSpacing(8)
-            else:
-                self.main_layout.setContentsMargins(20, 14, 20, 16)
-                self.main_layout.setSpacing(12)
-                self.center_layout.setSpacing(10)
-                self.hero_layout.setSpacing(4)
+                self.main_layout.setContentsMargins(16, 10, 16, 12)
+                self.center_layout.setSpacing(12)
                 self.title_lbl.setStyleSheet(
                     "font-size: 24px; font-weight: 800; color: #241B16; letter-spacing: 2px;"
                 )
-                self.grid.setSpacing(10)
+                self.grid.setSpacing(12)
+            else:
+                self.main_layout.setContentsMargins(28, 16, 28, 20)
+                self.center_layout.setSpacing(18)
+                self.title_lbl.setStyleSheet(
+                    "font-size: 32px; font-weight: 800; color: #241B16; letter-spacing: 3px;"
+                )
+                self.grid.setSpacing(16)
+            apply_theme_to_widget_tree(self.title_lbl)
 
     # -------------------------------------------------------------
-    # Profile & CM Header Card
+    # Slim Top Bar: single profile chip + theme combo + settings
     # -------------------------------------------------------------
     def _build_profile_card(self) -> QFrame:
-        card = QFrame()
-        card.setStyleSheet(
-            """
-            QFrame {
-                background-color: #FFFFFF;
-                border: 1px solid #DCD5CA;
-                border-radius: 12px;
-            }
-            """
-        )
-        layout = QHBoxLayout(card)
-        layout.setContentsMargins(14, 8, 14, 8)
+        bar = QFrame()
+        bar.setObjectName("homeTopBar")
+        bar.setStyleSheet("QFrame#homeTopBar { background: transparent; border: none; }")
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
-        # User avatar & name
-        user_avatar = QLabel("👤")
-        user_avatar.setStyleSheet("font-size: 20px; background-color: #EFEBE3; border-radius: 14px; padding: 2px;")
-        layout.addWidget(user_avatar)
-
-        user_info = QVBoxLayout()
-        user_info.setSpacing(2)
-        self.username_label = QLabel()
-        self.username_label.setStyleSheet("font-size: 14px; font-weight: 700; color: #241B16;")
-        user_info.addWidget(self.username_label)
-
-        sub_user = QLabel("Player Profile")
-        sub_user.setStyleSheet("font-size: 11px; color: #6E5D53; font-weight: 500;")
-        user_info.addWidget(sub_user)
-        layout.addLayout(user_info)
-
-        # Edit username button (Touch-friendly 38px height)
-        self.edit_user_btn = QPushButton("✏️ Edit Name")
+        # Single clickable profile chip (avatar + name, click to edit)
+        self.edit_user_btn = QPushButton("👤  Grandmaster")
+        self.edit_user_btn.setObjectName("homeProfileChip")
+        self.edit_user_btn.setToolTip("Click to edit your player name")
         self.edit_user_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.edit_user_btn.setMinimumHeight(38)
         self.edit_user_btn.setStyleSheet(SECONDARY_BTN)
         self.edit_user_btn.clicked.connect(self._prompt_edit_username)
         layout.addWidget(self.edit_user_btn)
 
-        # Quick Theme Switch Button
+        # Keep username_label attribute synced for backward compatibility
+        self.username_label = QLabel()
+        self.username_label.setVisible(False)
+
+        layout.addStretch(1)
+
+        # Theme Selector wide enough for the longest theme name
+        self.theme_combo = QComboBox()
+        self.theme_combo.setStyle(QStyleFactory.create("Fusion"))
+        self.theme_combo.setObjectName("homeThemeCombo")
+        self.theme_combo.setToolTip("Switch application and board theme")
+        self.theme_combo.setMinimumHeight(38)
+        self.theme_combo.setMinimumWidth(210)
+        self.theme_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToContents
+        )
+        self.theme_combo.addItems(get_theme_names())
+        self.theme_combo.setCurrentText(get_current_theme())
+        self.theme_combo.setStyleSheet(combo_style())
+        self.theme_combo.currentTextChanged.connect(self.theme_changed.emit)
+        layout.addWidget(self.theme_combo)
+
+        # Quick Theme Switch Button (kept hidden for backward compatibility)
         self.theme_toggle_btn = QPushButton("🌙 Crimson")
         self.theme_toggle_btn.setObjectName("homeThemeToggleBtn")
-        self.theme_toggle_btn.setToolTip("Switch between Warm Beige & Walnut and Midnight Crimson themes")
         self.theme_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.theme_toggle_btn.setMinimumHeight(38)
         self.theme_toggle_btn.setStyleSheet(SECONDARY_BTN)
         self.theme_toggle_btn.clicked.connect(self._toggle_theme)
+        self.theme_toggle_btn.setVisible(False)
         layout.addWidget(self.theme_toggle_btn)
 
-        # Settings button (Theme, Board Colors, Sound, Gameplay Assist)
+        # Compact Settings button
         self.settings_btn = QPushButton("⚙ Settings")
         self.settings_btn.setObjectName("homeSettingsBtn")
         self.settings_btn.setToolTip("Configure theme, chessboard colors, sound effects, and gameplay preferences")
@@ -367,22 +421,7 @@ class HomeScreen(QWidget):
         self.settings_btn.clicked.connect(self.settings_clicked.emit)
         layout.addWidget(self.settings_btn)
 
-        # Vertical divider
-        div = QFrame()
-        div.setFrameShape(QFrame.Shape.VLine)
-        div.setStyleSheet("color: #DCD5CA; max-width: 1px; min-width: 1px;")
-        layout.addWidget(div)
-
-        # CM Greeting Pill
-        self.cm_greeting_lbl = QLabel()
-        self.cm_greeting_lbl.setWordWrap(True)
-        self.cm_greeting_lbl.setStyleSheet(
-            "font-size: 12px; color: #3D2B1F; font-weight: 500; line-height: 1.35; "
-            "background-color: #F7F4EE; border: 1px solid #E8E2D8; border-radius: 8px; padding: 4px 10px;"
-        )
-        layout.addWidget(self.cm_greeting_lbl, 1)
-
-        return card
+        return bar
 
     def _toggle_theme(self) -> None:
         current = get_current_theme()
@@ -394,6 +433,10 @@ class HomeScreen(QWidget):
         self.theme_changed.emit(next_theme)
 
     def apply_theme(self, theme_name: str) -> None:
+        if hasattr(self, "theme_combo") and self.theme_combo.currentText() != theme_name:
+            self.theme_combo.blockSignals(True)
+            self.theme_combo.setCurrentText(theme_name)
+            self.theme_combo.blockSignals(False)
         apply_theme_to_widget_tree(self, theme_name)
         if hasattr(self, "theme_toggle_btn"):
             if theme_name == THEME_MIDNIGHT_CRIMSON:
@@ -412,13 +455,15 @@ class HomeScreen(QWidget):
                 self.username_changed.emit(clean)
 
     def update_profile_ui(self) -> None:
-        """Update username label and CM's personalized greeting."""
+        """Update username label/chip and CM's subtle one-line greeting."""
         username = self.profile_manager.get_username()
         self.username_label.setText(username)
+        if hasattr(self, "edit_user_btn"):
+            self.edit_user_btn.setText(f"👤  {username}")
 
-        # Companion CM addresses the user warmly by name
+        # Subtle one-line greeting from CM below the title
         self.cm_greeting_lbl.setText(
-            f"🤖 CM: \"Hey {username}! Welcome back to JD Chess. Ready to conquer the board or sharpen your tactics?\""
+            f"CM: Welcome back, {username} — ready for a match or a quick lesson?"
         )
 
         # Update Learn badge
@@ -489,7 +534,7 @@ class HomeScreen(QWidget):
         btn = QPushButton(btn_text)
         btn.setObjectName(btn_id)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.setMinimumHeight(38)
+        btn.setMinimumHeight(44)
         if is_primary:
             btn.setStyleSheet(PRIMARY_BTN)
         else:
@@ -497,6 +542,7 @@ class HomeScreen(QWidget):
         btn.clicked.connect(on_click)
         layout.addWidget(btn)
 
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         return card
 
     def _create_continue_card(self) -> tuple[QFrame, QLabel, QPushButton]:
@@ -545,11 +591,12 @@ class HomeScreen(QWidget):
         btn = QPushButton("Continue Game →")
         btn.setObjectName("homeContinueGameBtn")
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.setMinimumHeight(38)
+        btn.setMinimumHeight(44)
         btn.setStyleSheet(SECONDARY_BTN)
         btn.clicked.connect(self.continue_game_clicked.emit)
         layout.addWidget(btn)
 
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         return card, status_badge, btn
 
     def _create_learn_card(self) -> tuple[QFrame, QLabel]:
@@ -598,11 +645,12 @@ class HomeScreen(QWidget):
         btn = QPushButton("Start Learning →")
         btn.setObjectName("homeLearnBtn")
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.setMinimumHeight(38)
+        btn.setMinimumHeight(44)
         btn.setStyleSheet(PRIMARY_BTN)
         btn.clicked.connect(self.learn_chess_clicked.emit)
         layout.addWidget(btn)
 
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         return card, badge
 
     def _create_history_card(self) -> tuple[QFrame, QLabel]:
@@ -650,15 +698,16 @@ class HomeScreen(QWidget):
         btn = QPushButton("View History →")
         btn.setObjectName("homeHistoryBtn")
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.setMinimumHeight(38)
+        btn.setMinimumHeight(44)
         btn.setStyleSheet(SECONDARY_BTN)
         btn.clicked.connect(self.history_clicked.emit)
         layout.addWidget(btn)
 
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         return card, badge
 
     def update_save_status(self) -> None:
-        """Query SaveManager and update Continue Game card availability."""
+        """Query SaveManager and show Continue Game card only when saves exist."""
         active_count = self.save_manager.active_save_count()
         self.save_status_badge.setText(f"{active_count} / 3 Slots Active")
 
@@ -670,6 +719,9 @@ class HomeScreen(QWidget):
             self.continue_btn.setEnabled(False)
             self.continue_btn.setText("Continue Game")
             self.continue_btn.setStyleSheet(SECONDARY_BTN)
+
+        if hasattr(self, "grid"):
+            self._apply_grid_layout(self._is_mobile_grid)
 
     def set_engine_status(self, ready: bool, path: str | None = None) -> None:
         self.engine_ready = ready
