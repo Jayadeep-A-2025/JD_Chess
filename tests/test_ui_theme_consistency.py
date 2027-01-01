@@ -130,7 +130,7 @@ def test_home_screen_continue_card_visibility_and_quick_modes(qapp, tmp_path):
 
 
 def test_offscreen_screenshots_crimson_and_ivory(qapp, tmp_path):
-    shot_dir = Path("/Users/aparna/.gemini/antigravity/brain/7600bdc9-5dfc-43c8-9f5d-d96a2735ae7a/scratch/ui_shots")
+    shot_dir = tmp_path / "ui_shots"
     shot_dir.mkdir(parents=True, exist_ok=True)
     win = _make_window(tmp_path)
     try:
